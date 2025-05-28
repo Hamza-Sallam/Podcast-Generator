@@ -3,3 +3,11 @@ google-genai
 edge_tts
 pydantic==2.10.6
 gradio
+json
+uuid
+asyncio
+aiofiles
+os
+time
+mimetypes
+typing
