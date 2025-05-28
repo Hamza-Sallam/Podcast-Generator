@@ -1,0 +1,4 @@
+pydub
+google-genai
+edge_tts
+pydantic==2.10.6
