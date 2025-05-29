@@ -11,6 +11,7 @@ dist/
 *.class
 
 # Compiled Python bytecode
+__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -33,6 +34,7 @@ wheels/
 
 # Virtual Environment
 venv/
+venvs/
 ENV/
 env/
 .env
@@ -92,3 +94,9 @@ venv/
 .DS_Store
 storage/paragraphs.pkl
 storage/annoy_index/
+
+# Project specific
+temp_*.mp3
+output_*.mp3
+*.mp3
+storage/

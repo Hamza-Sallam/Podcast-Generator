@@ -1,4 +1,12 @@
-pydub
+# Required Python packages
 google-genai
-edge_tts
+edge-tts
 pydantic==2.10.6
+aiofiles
+fastapi
+uvicorn
+python-multipart
+grok-api
+pyngrok
+python-dotenv
+

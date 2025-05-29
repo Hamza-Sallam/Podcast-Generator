@@ -1,5 +1,3 @@
-import gradio as gr
-from pydub import AudioSegment
 from google import genai
 from google.genai import types
 import json
@@ -10,17 +8,58 @@ import aiofiles
 import os
 import time
 import mimetypes
-from typing import List, Dict
+from typing import List, Dict, Optional
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.responses import StreamingResponse
+import uvicorn
+from starlette.middleware.cors import CORSMiddleware
+from pyngrok import ngrok
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 # Constants
 MAX_FILE_SIZE_MB = 20
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024  # Convert MB to bytes
+DEFAULT_API_KEY = os.getenv("GEMINI_API_KEY")
+
+app = FastAPI()
+
+# Add CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allows all origins
+    allow_credentials=True,
+    allow_methods=["*"],  # Allows all methods
+    allow_headers=["*"],  # Allows all headers
+)
 
 class PodcastGenerator:
     def __init__(self):
-        pass
+        self.voice_mapping = {
+            "Andrew - English (United States)": "en-US-AndrewMultilingualNeural",
+            "Ava - English (United States)": "en-US-AvaMultilingualNeural",
+            "Brian - English (United States)": "en-US-BrianMultilingualNeural",
+            "Emma - English (United States)": "en-US-EmmaMultilingualNeural",
+            "Florian - German (Germany)": "de-DE-FlorianMultilingualNeural",
+            "Seraphina - German (Germany)": "de-DE-SeraphinaMultilingualNeural",
+            "Remy - French (France)": "fr-FR-RemyMultilingualNeural",
+            "Vivienne - French (France)": "fr-FR-VivienneMultilingualNeural"
+        }
 
-    async def generate_script(self, prompt: str, language: str, api_key: str, file_obj=None, progress=None) -> Dict:
+    def _get_voice_id(self, voice_name: str) -> str:
+        """Convert display voice name to edge-tts voice ID"""
+        if voice_name not in self.voice_mapping:
+            raise ValueError(f"Invalid voice name: {voice_name}. Valid voices are: {list(self.voice_mapping.keys())}")
+        return self.voice_mapping[voice_name]
+
+    async def generate_script(self, prompt: str, language: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> Dict:
+        # Use provided API key, environment variable, or raise error
+        api_key = api_key or DEFAULT_API_KEY
+        if not api_key:
+            raise Exception("No API key provided. Please provide a Gemini API key either through the request or set GEMINI_API_KEY environment variable.")
+
         example = """
 {
     "topic": "AGI",
@@ -358,41 +397,95 @@ Follow this example structure:
             return mime_type or "application/octet-stream"
 
     async def tts_generate(self, text: str, speaker: int, speaker1: str, speaker2: str) -> str:
-        voice = speaker1 if speaker == 1 else speaker2
-        speech = edge_tts.Communicate(text, voice)
-        
-        temp_filename = f"temp_{uuid.uuid4()}.wav"
         try:
-            # Add timeout to TTS generation
-            await asyncio.wait_for(speech.save(temp_filename), timeout=30)  # 30 seconds timeout
-            return temp_filename
-        except asyncio.TimeoutError:
-            if os.path.exists(temp_filename):
-                os.remove(temp_filename)
-            raise Exception("Text-to-speech generation timed out. Please try with a shorter text.")
+            # Validate input parameters
+            if not text or not text.strip():
+                raise ValueError("Text cannot be empty")
+            
+            if speaker not in [1, 2]:
+                raise ValueError(f"Invalid speaker number: {speaker}. Must be 1 or 2.")
+            
+            if not speaker1 or not speaker2:
+                raise ValueError("Both speaker voices must be specified")
+            
+            # Get voice ID and validate it exists
+            voice = self._get_voice_id(speaker1 if speaker == 1 else speaker2)
+            
+            # Create communicate object with explicit parameters
+            speech = edge_tts.Communicate(
+                text=text,
+                voice=voice,
+                rate="+0%",  # Default rate
+                volume="+0%"  # Default volume
+            )
+            
+            temp_filename = f"temp_{uuid.uuid4()}.mp3"
+            
+            try:
+                # Add timeout to TTS generation
+                await asyncio.wait_for(speech.save(temp_filename), timeout=30)  # 30 seconds timeout
+                
+                # Verify the file was created and has content
+                if not os.path.exists(temp_filename):
+                    raise Exception("TTS file was not created")
+                
+                file_size = os.path.getsize(temp_filename)
+                if file_size == 0:
+                    raise Exception("Generated TTS file is empty")
+                
+                return temp_filename
+                
+            except asyncio.TimeoutError:
+                if os.path.exists(temp_filename):
+                    os.remove(temp_filename)
+                raise Exception("Text-to-speech generation timed out. Please try with a shorter text.")
+            except Exception as e:
+                if os.path.exists(temp_filename):
+                    os.remove(temp_filename)
+                raise Exception(f"TTS generation failed: {str(e)}")
+                
         except Exception as e:
-            if os.path.exists(temp_filename):
-                os.remove(temp_filename)
-            raise e
+            raise Exception(f"Error in TTS generation: {str(e)}")
 
     async def combine_audio_files(self, audio_files: List[str], progress=None) -> str:
+        if not audio_files:
+            raise Exception("No audio files to combine")
+            
         if progress:
             progress(0.9, "Combining audio files...")
             
-        combined_audio = AudioSegment.empty()
-        for audio_file in audio_files:
-            combined_audio += AudioSegment.from_file(audio_file)
-            os.remove(audio_file)  # Clean up temporary files
-
-        output_filename = f"output_{uuid.uuid4()}.wav"
-        combined_audio.export(output_filename, format="wav")
+        # Since edge-tts generates MP3 files directly, we can just concatenate them
+        output_filename = f"output_{uuid.uuid4()}.mp3"
         
-        if progress:
-            progress(1.0, "Podcast generated successfully!")
+        try:
+            with open(output_filename, 'wb') as outfile:
+                for audio_file in audio_files:
+                    if not os.path.exists(audio_file):
+                        raise Exception(f"Audio file {audio_file} does not exist")
+                        
+                    with open(audio_file, 'rb') as infile:
+                        outfile.write(infile.read())
+                    os.remove(audio_file)  # Clean up temporary files
             
-        return output_filename
+            # Verify the output file was created and has content
+            if not os.path.exists(output_filename):
+                raise Exception("Output file was not created")
+                
+            file_size = os.path.getsize(output_filename)
+            if file_size == 0:
+                raise Exception("Generated output file is empty")
+            
+            if progress:
+                progress(1.0, "Podcast generated successfully!")
+                
+            return output_filename
+        except Exception as e:
+            # Clean up any files that might have been created
+            if os.path.exists(output_filename):
+                os.remove(output_filename)
+            raise Exception(f"Error combining audio files: {str(e)}")
 
-    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: str, file_obj=None, progress=None) -> str:
+    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> str:
         try:
             if progress:
                 progress(0.1, "Starting podcast generation...")
@@ -407,7 +500,7 @@ Follow this example structure:
         except Exception as e:
             raise Exception(f"Error generating podcast: {str(e)}")
     
-    async def _generate_podcast_internal(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: str, file_obj=None, progress=None) -> str:
+    async def _generate_podcast_internal(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> str:
         if progress:
             progress(0.2, "Generating podcast script...")
             
@@ -464,137 +557,150 @@ Follow this example structure:
         combined_audio = await self.combine_audio_files(audio_files, progress)
         return combined_audio
 
-async def process_input(input_text: str, input_file, language: str, speaker1: str, speaker2: str, api_key: str = "", progress=None) -> str:
-    start_time = time.time()
-
-    voice_names = {
-        "Andrew - English (United States)": "en-US-AndrewMultilingualNeural",
-        "Ava - English (United States)": "en-US-AvaMultilingualNeural",
-        "Brian - English (United States)": "en-US-BrianMultilingualNeural",
-        "Emma - English (United States)": "en-US-EmmaMultilingualNeural",
-        "Florian - German (Germany)": "de-DE-FlorianMultilingualNeural",
-        "Seraphina - German (Germany)": "de-DE-SeraphinaMultilingualNeural",
-        "Remy - French (France)": "fr-FR-RemyMultilingualNeural",
-        "Vivienne - French (France)": "fr-FR-VivienneMultilingualNeural"
-    }
-
-    speaker1 = voice_names[speaker1]
-    speaker2 = voice_names[speaker2]
-
-    try:
-        if progress:
-            progress(0.05, "Processing input...")
-
-        if not api_key:
-            api_key = os.getenv("GENAI_API_KEY")
-            if not api_key:
-                raise Exception("No API key provided. Please provide a Gemini API key.")
-
-        podcast_generator = PodcastGenerator()
-        podcast = await podcast_generator.generate_podcast(input_text, language, speaker1, speaker2, api_key, input_file, progress)
-
-        end_time = time.time()
-        print(f"Total podcast generation time: {end_time - start_time:.2f} seconds")
-        return podcast
-        
-    except Exception as e:
-        # Ensure we show a user-friendly error
-        error_msg = str(e)
-        if "rate limit" in error_msg.lower():
-            raise Exception("Rate limit exceeded. Please try again later or use your own API key.")
-        elif "timeout" in error_msg.lower():
-            raise Exception("The request timed out. This could be due to server load or the length of your input. Please try again with shorter text.")
-        else:
-            raise Exception(f"Error: {error_msg}")
-
-# Gradio UI
-def generate_podcast_gradio(input_text, input_file, language, speaker1, speaker2, api_key, progress=gr.Progress()):
-    # Handle the file if uploaded
+@app.post("/generate-podcast")
+async def generate_podcast_api(
+    prompt: str = Form(...),
+    language: str = Form(...),
+    speaker1: str = Form(...),
+    speaker2: str = Form(...),
+    api_key: Optional[str] = Form(None),
+    file: UploadFile = File(None)
+):
     file_obj = None
-    if input_file is not None:
-        file_obj = input_file
-        
-    # Use the progress function from Gradio
-    def progress_callback(value, text):
-        progress(value, text)
-
-    # Run the async function in the event loop
-    result = asyncio.run(process_input(
-        input_text, 
-        file_obj, 
-        language, 
-        speaker1, 
-        speaker2, 
-        api_key,
-        progress_callback
-    ))
+    temp_file = None
+    output_file = None
     
-    return result
-
-def main():
-    # Define language options
-    language_options = [
-        "Auto Detect",
-        "Afrikaans", "Albanian", "Amharic", "Arabic", "Armenian", "Azerbaijani",
-        "Bahasa Indonesian", "Bangla", "Basque", "Bengali", "Bosnian", "Bulgarian",
-        "Burmese", "Catalan", "Chinese Cantonese", "Chinese Mandarin",
-        "Chinese Taiwanese", "Croatian", "Czech", "Danish", "Dutch", "English",
-        "Estonian", "Filipino", "Finnish", "French", "Galician", "Georgian",
-        "German", "Greek", "Hebrew", "Hindi", "Hungarian", "Icelandic", "Irish",
-        "Italian", "Japanese", "Javanese", "Kannada", "Kazakh", "Khmer", "Korean",
-        "Lao", "Latvian", "Lithuanian", "Macedonian", "Malay", "Malayalam",
-        "Maltese", "Mongolian", "Nepali", "Norwegian Bokmål", "Pashto", "Persian",
-        "Polish", "Portuguese", "Romanian", "Russian", "Serbian", "Sinhala",
-        "Slovak", "Slovene", "Somali", "Spanish", "Sundanese", "Swahili",
-        "Swedish", "Tamil", "Telugu", "Thai", "Turkish", "Ukrainian", "Urdu",
-        "Uzbek", "Vietnamese", "Welsh", "Zulu"
-    ]
-    
-    # Define voice options
-    voice_options = [
-        "Andrew - English (United States)",
-        "Ava - English (United States)",
-        "Brian - English (United States)",
-        "Emma - English (United States)",
-        "Florian - German (Germany)",
-        "Seraphina - German (Germany)",
-        "Remy - French (France)",
-        "Vivienne - French (France)"
-    ]
-    
-    # Create Gradio interface
-    with gr.Blocks(title="PodcastGen 🎙️") as demo:
-        gr.Markdown("# PodcastGen 🎙️")
-        gr.Markdown("Generate a 2-speaker podcast from text input or documents!")
+    try:
+        if file:
+            temp_file = f"temp_{uuid.uuid4()}.txt"
+            content = await file.read()
+            with open(temp_file, "wb") as f:
+                f.write(content)
+            file_obj = open(temp_file, "rb")
         
-        with gr.Row():
-            with gr.Column(scale=2):
-                input_text = gr.Textbox(label="Input Text", lines=10, placeholder="Enter text for podcast generation...")
-            
-            with gr.Column(scale=1):
-                input_file = gr.File(label="Or Upload a PDF or TXT file", file_types=[".pdf", ".txt"])
+        # Generate the podcast
+        podcast_generator = PodcastGenerator()
+        output_file = await podcast_generator.generate_podcast(
+            prompt, language, speaker1, speaker2, api_key, file_obj
+        )
         
-        with gr.Row():
-            with gr.Column():
-                api_key = gr.Textbox(label="Your Gemini API Key (Optional)", placeholder="Enter API key here if you're getting rate limited", type="password")
-                language = gr.Dropdown(label="Language", choices=language_options, value="Auto Detect")
-
-            with gr.Column():
-                speaker1 = gr.Dropdown(label="Speaker 1 Voice", choices=voice_options, value="Andrew - English (United States)")
-                speaker2 = gr.Dropdown(label="Speaker 2 Voice", choices=voice_options, value="Ava - English (United States)")
+        if not os.path.exists(output_file):
+            raise Exception(f"Output file {output_file} was not created")
         
-        generate_btn = gr.Button("Generate Podcast", variant="primary")
+        # Clean up temporary files
+        if file_obj:
+            file_obj.close()
+        if temp_file and os.path.exists(temp_file):
+            os.remove(temp_file)
         
-        with gr.Row():
-            output_audio = gr.Audio(label="Generated Podcast", type="filepath", format="wav")
-            
-        generate_btn.click(
-            fn=generate_podcast_gradio,
-            inputs=[input_text, input_file, language, speaker1, speaker2, api_key],
-            outputs=[output_audio]
+        # Get file size for proper headers
+        file_size = os.path.getsize(output_file)
+        
+        async def file_generator():
+            try:
+                async with aiofiles.open(output_file, 'rb') as f:
+                    chunk_size = 8192  # 8KB chunks
+                    while True:
+                        try:
+                            chunk = await f.read(chunk_size)
+                            if not chunk:
+                                break
+                            yield chunk
+                        except Exception as chunk_error:
+                            print(f"Error reading chunk: {chunk_error}")
+                            # If we get a connection error, try to continue
+                            if "Connection lost" in str(chunk_error):
+                                continue
+                            raise
+            finally:
+                # Clean up the output file after streaming is complete
+                if os.path.exists(output_file):
+                    try:
+                        os.remove(output_file)
+                    except Exception as e:
+                        print(f"Error cleaning up file {output_file}: {e}")
+        
+        return StreamingResponse(
+            file_generator(),
+            media_type="audio/mpeg",
+            headers={
+                "Content-Disposition": "attachment; filename=podcast.mp3",
+                "Content-Length": str(file_size),
+                "Accept-Ranges": "bytes",
+                "Connection": "keep-alive",
+                "Transfer-Encoding": "chunked"
+            }
         )
     
-    demo.launch()
+    except Exception as e:
+        # Log the full error details
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"Error details: {error_details}")
+        
+        # Clean up any files that were created
+        if file_obj:
+            file_obj.close()
+        if temp_file and os.path.exists(temp_file):
+            os.remove(temp_file)
+        if output_file and os.path.exists(output_file):
+            os.remove(output_file)
+            
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error generating podcast: {str(e)}\nFull traceback: {error_details}"
+        )
+
+@app.get("/")
+async def root():
+    return {"message": "Podcast Generator API is running!"}
+
+def main():
+    # Start ngrok tunnel if auth token is available
+    ngrok_auth_token = os.getenv("NGROK_AUTH_TOKEN")
+    if ngrok_auth_token:
+        try:
+            ngrok.set_auth_token(ngrok_auth_token)
+            http_tunnel = ngrok.connect(8000)
+            public_url = http_tunnel.public_url
+            
+            print("\n" + "="*80)
+            print("🚀 PODCAST GENERATOR API")
+            print("="*80)
+            print(f"🌐 Public URL: {public_url}")
+            print(f"📝 API Endpoints:")
+            print(f"   • GET  {public_url}/")
+            print(f"   • POST {public_url}/generate-podcast")
+            print("="*80)
+            print("💡 To test the API, you can use tools like Postman or curl")
+            print("   Example curl command:")
+            print(f'   curl -X POST {public_url}/generate-podcast \\')
+            print('   -F "prompt=Your podcast topic" \\')
+            print('   -F "language=English" \\')
+            print('   -F "speaker1=Andrew - English (United States)" \\')
+            print('   -F "speaker2=Ava - English (United States)" \\')
+            print('   -F "api_key=your_api_key"')
+            print("="*80 + "\n")
+        except Exception as e:
+            print("\n" + "="*80)
+            print("❌ Error starting ngrok:")
+            print(f"Error details: {str(e)}")
+            print("\nTo fix this:")
+            print("1. Install ngrok: https://ngrok.com/download")
+            print("2. Sign up at https://dashboard.ngrok.com/signup")
+            print("3. Get your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken")
+            print("4. Set NGROK_AUTH_TOKEN environment variable")
+            print("="*80 + "\n")
+    
+    # Start the FastAPI server in development mode with auto-reload
+    uvicorn.run(
+        "app:app",
+        host="localhost",
+        port=8000,
+        reload=True,  # Enable auto-reload
+        reload_dirs=["."],  # Watch current directory for changes
+        log_level="debug"  # Enable debug logging
+    )
 
 if __name__ == "__main__":
     main()
