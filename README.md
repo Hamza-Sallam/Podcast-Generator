@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # AI Podcast Generator
 
 An AI-powered podcast generator that creates engaging podcast scripts and converts them into audio using text-to-speech technology.
@@ -44,15 +44,13 @@ PodcastGen is an AI-powered tool that generates professional-quality podcasts fr
 - A Gemini API key (optional, but recommended for better performance)
 
 ## Installation
-
->>>>>>> a7a60bbb02c207b99fe267bf059650ebc7889647
 1. Clone the repository:
 ```bash
 git clone https://github.com/yourusername/podcast-generator.git
 cd podcast-generator
 ```
 
-2. Create and activate a virtual environment:
+1. Create and activate a virtual environment:
 <<<<<<< HEAD
 ```bash
 # Windows
@@ -393,4 +391,3 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 - Google Gemini AI for script generation
 - Microsoft Edge TTS for voice synthesis
 - Gradio for the web interface 
->>>>>>> a7a60bbb02c207b99fe267bf059650ebc7889647
