@@ -2,7 +2,6 @@
 google-genai
 edge-tts
 pydantic==2.10.6
-<<<<<<< HEAD
 aiofiles
 fastapi
 uvicorn
@@ -10,8 +9,3 @@ python-multipart
 grok-api
 pyngrok
 python-dotenv
-
-=======
-gradio
-aiofiles
->>>>>>> a7a60bbb02c207b99fe267bf059650ebc7889647
