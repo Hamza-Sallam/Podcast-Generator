@@ -1,4 +1,3 @@
-
 # AI Podcast Generator
 
 An AI-powered podcast generator that creates engaging podcast scripts and converts them into audio using text-to-speech technology.
@@ -51,7 +50,6 @@ cd podcast-generator
 ```
 
 1. Create and activate a virtual environment:
-<<<<<<< HEAD
 ```bash
 # Windows
 python -m venv venv
@@ -287,7 +285,47 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [Google Gemini API](https://ai.google.dev/)
 - [Microsoft Edge TTS](https://github.com/rany2/edge-tts)
 - [FastAPI](https://fastapi.tiangolo.com/)
-- [ngrok](https://ngrok.com/) 
+- [ngrok](https://ngrok.com/)
+
+## API Usage
+
+### Curl Command Examples
+
+1. Generate podcast from a prompt only:
+```bash
+curl -X POST "http://localhost:8000/generate-podcast" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Discuss the impact of artificial intelligence on modern healthcare",
+    "language": "en",
+    "voice1": "en-US-GuyNeural",
+    "voice2": "en-US-AriaNeural"
+  }' \
+  --output podcast.mp3
+```
+
+2. Generate podcast from a file only:
+```bash
+curl -X POST "http://localhost:8000/generate-podcast" \
+  -F "file=@/path/to/your/script.txt" \
+  -F "language=en" \
+  -F "voice1=en-US-GuyNeural" \
+  -F "voice2=en-US-AriaNeural" \
+  --output podcast.mp3
+```
+
+3. Generate podcast from both prompt and file:
+```bash
+curl -X POST "http://localhost:8000/generate-podcast" \
+  -F "file=@/path/to/your/script.txt" \
+  -F "prompt=Additional context for the podcast" \
+  -F "language=en" \
+  -F "voice1=en-US-GuyNeural" \
+  -F "voice2=en-US-AriaNeural" \
+  --output podcast.mp3
+```
+
+Note: Replace `localhost:8000` with your actual server address if deployed remotely. 
 =======
 
 For Windows:

@@ -559,7 +559,7 @@ Follow this example structure:
 
 @app.post("/generate-podcast")
 async def generate_podcast_api(
-    prompt: str = Form(...),
+    prompt: Optional[str] = Form(None),
     language: str = Form(...),
     speaker1: str = Form(...),
     speaker2: str = Form(...),
@@ -570,7 +570,7 @@ async def generate_podcast_api(
     temp_file = None
     output_file = None
     
-    try:
+    try:        
         if file:
             temp_file = f"temp_{uuid.uuid4()}.txt"
             content = await file.read()
