@@ -1,0 +1,12 @@
+version: '4'
+
+services:
+  app:
+    build: .
+    container_name: podcast-generator
+    restart: unless-stopped
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    volumes:
+      - ./app.py:/app/app.py
+      - ./requirements.txt:/app/requirements.txt

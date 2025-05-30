@@ -656,7 +656,6 @@ async def root():
     return {"message": "Podcast Generator API is running!"}
 
 def main():
-    # Start ngrok tunnel if auth token is available
     ngrok_auth_token = os.getenv("NGROK_AUTH_TOKEN")
     if ngrok_auth_token:
         try:
@@ -669,7 +668,6 @@ def main():
             print("="*80)
             print(f"🌐 Public URL: {public_url}")
             print(f"📝 API Endpoints:")
-            print(f"   • GET  {public_url}/")
             print(f"   • POST {public_url}/generate-podcast")
             print("="*80)
             print("💡 To test the API, you can use tools like Postman or curl")
@@ -685,12 +683,6 @@ def main():
             print("\n" + "="*80)
             print("❌ Error starting ngrok:")
             print(f"Error details: {str(e)}")
-            print("\nTo fix this:")
-            print("1. Install ngrok: https://ngrok.com/download")
-            print("2. Sign up at https://dashboard.ngrok.com/signup")
-            print("3. Get your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken")
-            print("4. Set NGROK_AUTH_TOKEN environment variable")
-            print("="*80 + "\n")
     
     # Start the FastAPI server in development mode with auto-reload
     uvicorn.run(
