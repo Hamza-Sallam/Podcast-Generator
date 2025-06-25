@@ -9,3 +9,9 @@ python-multipart
 grok-api
 pyngrok
 python-dotenv
+google-api-core==2.19.0
+google-auth==2.29.0
+google-cloud-texttospeech
+googleapis-common-protos==1.63.0
+grpcio==1.64.0
+

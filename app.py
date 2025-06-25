@@ -1,8 +1,8 @@
 from google import genai
 from google.genai import types
+from google.cloud import texttospeech
 import json
 import uuid
-import edge_tts
 import asyncio
 import aiofiles
 import os
@@ -38,14 +38,15 @@ app.add_middleware(
 class PodcastGenerator:
     def __init__(self):
         self.voice_mapping = {
-            "Andrew - English (United States)": "en-US-AndrewMultilingualNeural",
-            "Ava - English (United States)": "en-US-AvaMultilingualNeural",
-            "Brian - English (United States)": "en-US-BrianMultilingualNeural",
-            "Emma - English (United States)": "en-US-EmmaMultilingualNeural",
-            "Florian - German (Germany)": "de-DE-FlorianMultilingualNeural",
-            "Seraphina - German (Germany)": "de-DE-SeraphinaMultilingualNeural",
-            "Remy - French (France)": "fr-FR-RemyMultilingualNeural",
-            "Vivienne - French (France)": "fr-FR-VivienneMultilingualNeural"
+            # English (United States)
+            "Male - English (United States)": "en-US-Chirp3-HD-Umbriel",
+            "Female - English (United States)": "en-US-Chirp3-HD-Achernar",
+            # Arabic
+            "Female - Arabic": "ar-XA-Chirp3-HD-Achernar",
+            "Male - Arabic": "ar-XA-Chirp3-HD-Achird",
+            # Turkish
+            "Female - Turkish": "tr-TR-Chirp3-HD-Gacrux",
+            "Male - Turkish": "tr-TR-Chirp3-HD-Schedar",
         }
 
     def _get_voice_id(self, voice_name: str) -> str:
@@ -397,6 +398,7 @@ Follow this example structure:
             return mime_type or "application/octet-stream"
 
     async def tts_generate(self, text: str, speaker: int, speaker1: str, speaker2: str) -> str:
+        temp_filename = f"temp_{uuid.uuid4()}.mp3"
         try:
             # Validate input parameters
             if not text or not text.strip():
@@ -407,45 +409,52 @@ Follow this example structure:
             
             if not speaker1 or not speaker2:
                 raise ValueError("Both speaker voices must be specified")
+
+            client = texttospeech.TextToSpeechAsyncClient()
             
             # Get voice ID and validate it exists
-            voice = self._get_voice_id(speaker1 if speaker == 1 else speaker2)
+            voice_id = self._get_voice_id(speaker1 if speaker == 1 else speaker2)
+            language_code = '-'.join(voice_id.split('-')[:2])
             
-            # Create communicate object with explicit parameters
-            speech = edge_tts.Communicate(
-                text=text,
-                voice=voice,
-                rate="+0%",  # Default rate
-                volume="+0%"  # Default volume
+            synthesis_input = texttospeech.SynthesisInput(text=text)
+            
+            voice = texttospeech.VoiceSelectionParams(
+                language_code=language_code,
+                name=voice_id
             )
             
-            temp_filename = f"temp_{uuid.uuid4()}.mp3"
+            audio_config = texttospeech.AudioConfig(
+                audio_encoding=texttospeech.AudioEncoding.MP3,
+                speaking_rate=1.0
+            )
             
-            try:
-                # Add timeout to TTS generation
-                await asyncio.wait_for(speech.save(temp_filename), timeout=30)  # 30 seconds timeout
+            # Add timeout to TTS generation
+            response = await asyncio.wait_for(
+                client.synthesize_speech(
+                    input=synthesis_input, voice=voice, audio_config=audio_config
+                ),
+                timeout=30  # 30 seconds timeout
+            )
+            
+            async with aiofiles.open(temp_filename, "wb") as out:
+                await out.write(response.audio_content)
                 
-                # Verify the file was created and has content
-                if not os.path.exists(temp_filename):
-                    raise Exception("TTS file was not created")
-                
-                file_size = os.path.getsize(temp_filename)
-                if file_size == 0:
-                    raise Exception("Generated TTS file is empty")
-                
-                return temp_filename
-                
-            except asyncio.TimeoutError:
-                if os.path.exists(temp_filename):
-                    os.remove(temp_filename)
-                raise Exception("Text-to-speech generation timed out. Please try with a shorter text.")
-            except Exception as e:
-                if os.path.exists(temp_filename):
-                    os.remove(temp_filename)
-                raise Exception(f"TTS generation failed: {str(e)}")
-                
+            # Verify the file was created and has content
+            if not os.path.exists(temp_filename) or os.path.getsize(temp_filename) == 0:
+                raise Exception("TTS file was not created or is empty")
+            
+            return temp_filename
+            
+        except asyncio.TimeoutError:
+            if os.path.exists(temp_filename):
+                os.remove(temp_filename)
+            raise Exception("Text-to-speech generation timed out. Please try with a shorter text.")
         except Exception as e:
-            raise Exception(f"Error in TTS generation: {str(e)}")
+            if os.path.exists(temp_filename):
+                os.remove(temp_filename)
+            if "Could not automatically determine credentials" in str(e):
+                raise Exception("Google Cloud authentication failed. Please set the GOOGLE_APPLICATION_CREDENTIALS environment variable.")
+            raise Exception(f"TTS generation failed: {str(e)}")
 
     async def combine_audio_files(self, audio_files: List[str], progress=None) -> str:
         if not audio_files:
@@ -485,27 +494,28 @@ Follow this example structure:
                 os.remove(output_filename)
             raise Exception(f"Error combining audio files: {str(e)}")
 
-    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> str:
+    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> (Dict, str):
         try:
             if progress:
                 progress(0.1, "Starting podcast generation...")
-                
-            # Set overall timeout for the entire process
-            return await asyncio.wait_for(
-                self._generate_podcast_internal(input_text, language, speaker1, speaker2, api_key, file_obj, progress),
+
+            # 1. Generate the script
+            podcast_json = await self.generate_script(input_text, language, api_key, file_obj, progress)
+
+            # 2. Generate the audio from the script
+            # Set a timeout for the audio generation part
+            audio_file = await asyncio.wait_for(
+                self._generate_podcast_internal(podcast_json, speaker1, speaker2, progress),
                 timeout=600  # 10 minutes total timeout
             )
+            return podcast_json, audio_file
+            
         except asyncio.TimeoutError:
-            raise Exception("The podcast generation process timed out. Please try with shorter text or try again later.")
+            raise Exception("The podcast generation process timed out. Please try again later.")
         except Exception as e:
             raise Exception(f"Error generating podcast: {str(e)}")
     
-    async def _generate_podcast_internal(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> str:
-        if progress:
-            progress(0.2, "Generating podcast script...")
-            
-        podcast_json = await self.generate_script(input_text, language, api_key, file_obj, progress)
-        
+    async def _generate_podcast_internal(self, podcast_json: Dict, speaker1: str, speaker2: str, progress=None) -> str:
         if progress:
             progress(0.5, "Converting text to speech...")
         
@@ -569,75 +579,43 @@ async def generate_podcast_api(
     file_obj = None
     temp_file = None
     output_file = None
-    
-    try:        
+    podcast_script = None
+    try:
         if file:
             temp_file = f"temp_{uuid.uuid4()}.txt"
             content = await file.read()
             with open(temp_file, "wb") as f:
                 f.write(content)
             file_obj = open(temp_file, "rb")
-        
+
         # Generate the podcast
         podcast_generator = PodcastGenerator()
-        output_file = await podcast_generator.generate_podcast(
+        podcast_script, output_file = await podcast_generator.generate_podcast(
             prompt, language, speaker1, speaker2, api_key, file_obj
         )
         
         if not os.path.exists(output_file):
             raise Exception(f"Output file {output_file} was not created")
-        
+
         # Clean up temporary files
         if file_obj:
             file_obj.close()
         if temp_file and os.path.exists(temp_file):
             os.remove(temp_file)
-        
-        # Get file size for proper headers
-        file_size = os.path.getsize(output_file)
-        
-        async def file_generator():
-            try:
-                async with aiofiles.open(output_file, 'rb') as f:
-                    chunk_size = 8192  # 8KB chunks
-                    while True:
-                        try:
-                            chunk = await f.read(chunk_size)
-                            if not chunk:
-                                break
-                            yield chunk
-                        except Exception as chunk_error:
-                            print(f"Error reading chunk: {chunk_error}")
-                            # If we get a connection error, try to continue
-                            if "Connection lost" in str(chunk_error):
-                                continue
-                            raise
-            finally:
-                # Clean up the output file after streaming is complete
-                if os.path.exists(output_file):
-                    try:
-                        os.remove(output_file)
-                    except Exception as e:
-                        print(f"Error cleaning up file {output_file}: {e}")
-        
-        return StreamingResponse(
-            file_generator(),
-            media_type="audio/mpeg",
-            headers={
-                "Content-Disposition": "attachment; filename=podcast.mp3",
-                "Content-Length": str(file_size),
-                "Accept-Ranges": "bytes",
-                "Connection": "keep-alive",
-                "Transfer-Encoding": "chunked"
-            }
-        )
-    
+
+        # Return JSON with script and audio download URL
+        audio_filename = os.path.basename(output_file)
+        return {
+            "script": podcast_script,
+            "audio_url": f"/download-podcast/{audio_filename}"
+        }
+
     except Exception as e:
         # Log the full error details
         import traceback
         error_details = traceback.format_exc()
         print(f"Error details: {error_details}")
-        
+
         # Clean up any files that were created
         if file_obj:
             file_obj.close()
@@ -645,11 +623,45 @@ async def generate_podcast_api(
             os.remove(temp_file)
         if output_file and os.path.exists(output_file):
             os.remove(output_file)
-            
+
         raise HTTPException(
             status_code=500,
             detail=f"Error generating podcast: {str(e)}\nFull traceback: {error_details}"
         )
+
+@app.get("/download-podcast/{filename}")
+async def download_podcast(filename: str):
+    file_path = os.path.abspath(filename)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    file_size = os.path.getsize(file_path)
+    async def file_generator():
+        try:
+            async with aiofiles.open(file_path, 'rb') as f:
+                chunk_size = 8192
+                while True:
+                    chunk = await f.read(chunk_size)
+                    if not chunk:
+                        break
+                    yield chunk
+        finally:
+            # Optionally, clean up the file after download
+            if os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                except Exception as e:
+                    print(f"Error cleaning up file {file_path}: {e}")
+    return StreamingResponse(
+        file_generator(),
+        media_type="audio/mpeg",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Content-Length": str(file_size),
+            "Accept-Ranges": "bytes",
+            "Connection": "keep-alive",
+            "Transfer-Encoding": "chunked"
+        }
+    )
 
 @app.get("/")
 async def root():
