@@ -3,7 +3,7 @@ name: Compile Docker Images
 on: 
   push:
     branches:
-      - deploy
+      - deploy-2
 
 jobs:
   main:
@@ -14,18 +14,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
-      - name: Log in to the Container registry
-        uses: docker/login-action@v2
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
         with:
-          registry: registry.180d.tr
-          username: ${{ secrets.USERNAME }}
-          password: ${{ secrets.PASSWORD }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v4
         with:
-          images: registry.180d.tr/podcast-generator/server
+          images: ghcr.io/${{ github.repository_owner }}/podcast-generator/server
           tags: |
             type=sha
 
