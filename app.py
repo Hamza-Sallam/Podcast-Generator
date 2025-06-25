@@ -15,6 +15,7 @@ import uvicorn
 from starlette.middleware.cors import CORSMiddleware
 from pyngrok import ngrok
 from dotenv import load_dotenv
+from mutagen.mp3 import MP3
 
 # Load environment variables
 load_dotenv()
@@ -397,7 +398,7 @@ Follow this example structure:
             mime_type, _ = mimetypes.guess_type(filename)
             return mime_type or "application/octet-stream"
 
-    async def tts_generate(self, text: str, speaker: int, speaker1: str, speaker2: str) -> str:
+    async def tts_generate(self, text: str, speaker: int, speaker1: str, speaker2: str) -> (str, float):
         temp_filename = f"temp_{uuid.uuid4()}.mp3"
         try:
             # Validate input parameters
@@ -443,7 +444,11 @@ Follow this example structure:
             if not os.path.exists(temp_filename) or os.path.getsize(temp_filename) == 0:
                 raise Exception("TTS file was not created or is empty")
             
-            return temp_filename
+            # Get duration using mutagen
+            audio = MP3(temp_filename)
+            duration = audio.info.length
+            
+            return temp_filename, duration
             
         except asyncio.TimeoutError:
             if os.path.exists(temp_filename):
@@ -550,8 +555,11 @@ Follow this example structure:
                                 os.remove(file)
                         raise Exception(f"Error generating speech: {str(result)}")
                     else:
-                        audio_files.append(result)
-                        
+                        temp_filename, duration = result
+                        audio_files.append(temp_filename)
+                        # Add duration to the corresponding script line
+                        podcast_json['podcast'][batch_start + i]['duration'] = duration
+                
                 # Update progress
                 if progress:
                     current_progress = 0.5 + (0.4 * (batch_end / total_lines))
