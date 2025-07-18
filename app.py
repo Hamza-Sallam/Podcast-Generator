@@ -49,6 +49,17 @@ class PodcastGenerator:
             "Female - Turkish": "tr-TR-Chirp3-HD-Gacrux",
             "Male - Turkish": "tr-TR-Chirp3-HD-Schedar",
         }
+        # Load podcast example from file
+        self.example = self._load_example()
+
+    def _load_example(self) -> str:
+        example_path = os.path.join(os.path.dirname(__file__), "podcast_example.json")
+        try:
+            with open(example_path, "r", encoding="utf-8") as f:
+                return f.read()
+        except Exception as e:
+            print(f"Warning: Could not load podcast example from {example_path}: {e}")
+            return "{}"
 
     def _get_voice_id(self, voice_name: str) -> str:
         """Convert display voice name to edge-tts voice ID"""
@@ -56,217 +67,35 @@ class PodcastGenerator:
             raise ValueError(f"Invalid voice name: {voice_name}. Valid voices are: {list(self.voice_mapping.keys())}")
         return self.voice_mapping[voice_name]
 
-    async def generate_script(self, prompt: str, language: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> Dict:
+    async def generate_script(self, prompt: str, language: str, api_key: Optional[str] = None, file_obj=None, progress=None, tone: Optional[str] = None, length: Optional[str] = None) -> Dict:
         # Use provided API key, environment variable, or raise error
         api_key = api_key or DEFAULT_API_KEY
         if not api_key:
             raise Exception("No API key provided. Please provide a Gemini API key either through the request or set GEMINI_API_KEY environment variable.")
 
-        example = """
-{
-    "topic": "AGI",
-    "podcast": [
-        {
-            "speaker": 2,
-            "line": "So, AGI, huh? Seems like everyone's talking about it these days."
-        },
-        {
-            "speaker": 1,
-            "line": "Yeah, it's definitely having a moment, isn't it?"
-        },
-        {
-            "speaker": 2,
-            "line": "It is and for good reason, right? I mean, you've been digging into this stuff, listening to the podcasts and everything. What really stood out to you? What got you hooked?"
-        },
-        {
-            "speaker": 1,
-            "line": "Honestly, it's the sheer scale of what AGI could do. We're talking about potentially reshaping well everything."
-        },
-        {
-            "speaker": 2,
-            "line": "No kidding, but let's be real. Sometimes it feels like every other headline is either hyping AGI up as this technological utopia or painting it as our inevitable robot overlords."
-        },
-        {
-            "speaker": 1,
-            "line": "It's easy to get lost in the noise, for sure."
-        },
-        {
-            "speaker": 2,
-            "line": "Exactly. So how about we try to cut through some of that, shall we?"
-        },
-        {
-            "speaker": 1,
-            "line": "Sounds like a plan."
-        },
-        {
-            "speaker": 2,
-            "line": "Okay, so first things first, AGI, what is it really? And I don't just mean some dictionary definition, we're talking about something way bigger than just a super smart computer, right?"
-        },
-        {
-            "speaker": 1,
-            "line": "Right, it's not just about more processing power or better algorithms, it's about a fundamental shift in how we think about intelligence itself."
-        },
-        {
-            "speaker": 2,
-            "line": "So like, instead of programming a machine for a specific task, we're talking about creating something that can learn and adapt like we do."
-        },
-        {
-            "speaker": 1,
-            "line": "Exactly, think of it this way: Right now, we've got AI that can beat a grandmaster at chess but ask that same AI to, say, write a poem or compose a symphony. No chance."
-        },
-        {
-            "speaker": 2,
-            "line": "Okay, I see. So, AGI is about bridging that gap, creating something that can move between those different realms of knowledge seamlessly."
-        },
-        {
-            "speaker": 1,
-            "line": "Precisely. It's about replicating that uniquely human ability to learn something new and apply that knowledge in completely different contexts and that's a tall order, let me tell you."
-        },
-        {
-            "speaker": 2,
-            "line": "I bet. I mean, think about how much we still don't even understand about our own brains."
-        },
-        {
-            "speaker": 1,
-            "line": "That's exactly it. We're essentially trying to reverse-engineer something we don't fully comprehend."
-        },
-        {
-            "speaker": 2,
-            "line": "And how are researchers even approaching that? What are some of the big ideas out there?"
-        },
-        {
-            "speaker": 1,
-            "line": "Well, there are a few different schools of thought. One is this idea of neuromorphic computing where they're literally trying to build computer chips that mimic the structure and function of the human brain."
-        },
-        {
-            "speaker": 2,
-            "line": "Wow, so like actually replicating the physical architecture of the brain. That's wild."
-        },
-        {
-            "speaker": 1,
-            "line": "It's pretty mind-blowing stuff and then you've got folks working on something called whole brain emulation."
-        },
-        {
-            "speaker": 2,
-            "line": "Okay, and what's that all about?"
-        },
-        {
-            "speaker": 1,
-            "line": "The basic idea there is to create a complete digital copy of a human brain down to the last neuron and synapse and run it on a sufficiently powerful computer simulation."
-        },
-        {
-            "speaker": 2,
-            "line": "Hold on, a digital copy of an entire brain, that sounds like something straight out of science fiction."
-        },
-        {
-            "speaker": 1,
-            "line": "It does, doesn't it? But it gives you an idea of the kind of ambition we're talking about here and the truth is we're still a long way off from truly achieving AGI, no matter which approach you look at."
-        },
-        {
-            "speaker": 2,
-            "line": "That makes sense but it's still exciting to think about the possibilities, even if they're a ways off."
-        },
-        {
-            "speaker": 1,
-            "line": "Absolutely and those possibilities are what really get people fired up about AGI, right? Yeah."
-        },
-        {
-            "speaker": 2,
-            "line": "For sure. In fact, I remember you mentioning something in that podcast about AGI's potential to revolutionize scientific research. Something about supercharging breakthroughs."
-        },
-        {
-            "speaker": 1,
-            "line": "Oh, absolutely. Imagine an AI that doesn't just crunch numbers but actually understands scientific data the way a human researcher does. We're talking about potential breakthroughs in everything from medicine and healthcare to material science and climate change."
-        },
-        {
-            "speaker": 2,
-            "line": "It's like giving scientists this incredibly powerful new tool to tackle some of the biggest challenges we face."
-        },
-        {
-            "speaker": 1,
-            "line": "Exactly, it could be a total game changer."
-        },
-        {
-            "speaker": 2,
-            "line": "Okay, but let's be real, every coin has two sides. What about the potential downsides of AGI? Because it can't all be sunshine and roses, right?"
-        },
-        {
-            "speaker": 1,
-            "line": "Right, there are definitely valid concerns. Probably the biggest one is the impact on the job market. As AGI gets more sophisticated, there's a real chance it could automate a lot of jobs that are currently done by humans."
-        },
-        {
-            "speaker": 2,
-            "line": "So we're not just talking about robots taking over factories but potentially things like, what, legal work, analysis, even creative fields?"
-        },
-        {
-            "speaker": 1,
-            "line": "Potentially, yes. And that raises a whole host of questions about what happens to those workers, how we retrain them, how we ensure that the benefits of AGI are shared equitably."
-        },
-        {
-            "speaker": 2,
-            "line": "Right, because it's not just about the technology itself, but how we choose to integrate it into society."
-        },
-        {
-            "speaker": 1,
-            "line": "Absolutely. We need to be having these conversations now about ethics, about regulation, about how to make sure AGI is developed and deployed responsibly."
-        },
-        {
-            "speaker": 2,
-            "line": "So it's less about preventing some kind of sci-fi robot apocalypse and more about making sure we're steering this technology in the right direction from the get-go."
-        },
-        {
-            "speaker": 1,
-            "line": "Exactly, AGI has the potential to be incredibly beneficial, but it's not going to magically solve all our problems. It's on us to make sure we're using it for good."
-        },
-        {
-            "speaker": 2,
-            "line": "It's like you said earlier, it's about shaping the future of intelligence."
-        },
-        {
-            "speaker": 1,
-            "line": "I like that. It really is."
-        },
-        {
-            "speaker": 2,
-            "line": "And honestly, that's a responsibility that extends beyond just the researchers and the policymakers."
-        },
-        {
-            "speaker": 1,
-            "line": "100%"
-        },
-        {
-            "speaker": 2,
-            "line": "So to everyone listening out there I'll leave you with this. As AGI continues to develop, what role do you want to play in shaping its future?"
-        },
-        {
-            "speaker": 1,
-            "line": "That's a question worth pondering."
-        },
-        {
-            "speaker": 2,
-            "line": "It certainly is and on that note, we'll wrap up this deep dive. Thanks for listening, everyone."
-        },
-        {
-            "speaker": 1,
-            "line": "Peace."
-        }
-    ]
-}
-        """
+        # Use the loaded example
+        example = self.example
 
         if language == "Auto Detect":
             language_instruction = "- The podcast MUST be in the same language as the user input."
         else:
             language_instruction = f"- The podcast MUST be in {language} language"
 
+        tone_instruction = f"- The podcast should have a {tone} tone." if tone else ""
+        length_instruction = f"- The podcast should be {length}." if length else "- The podcast should be long."
+
         system_prompt = f"""
-You are a professional podcast generator. Your task is to generate a professional podcast script based on the user input.
+You are an educational podcast generator designed for schools. Your task is to generate a professional, student-friendly podcast script based on the lesson or topic provided by the user, which may come from textbooks or classroom materials.
 {language_instruction}
+{length_instruction}
+{tone_instruction}
 - The podcast should have 2 speakers.
-- The podcast should be long.
 - Do not use names for the speakers.
-- The podcast should be interesting, lively, and engaging, and hook the listener from the start.
-- The input text might be disorganized or unformatted, originating from sources like PDFs or text files. Ignore any formatting inconsistencies or irrelevant details; your task is to distill the essential points, identify key definitions, and highlight intriguing facts that would be suitable for discussion in a podcast.
+- The podcast should be clear, accurate, and engaging for students.
+- Focus on explaining the lesson or topic in a way that helps students understand and retain the key concepts.
+- Use examples, analogies, and questions to make the discussion lively and relatable for a school audience.
+- Avoid unnecessary complexity, but do not oversimplify important ideas.
+- The input text might be disorganized or unformatted, originating from sources like textbooks, PDFs, or class notes. Ignore any formatting inconsistencies or irrelevant details; your task is to distill the essential points, identify key definitions, and highlight intriguing facts that would be suitable for discussion in a school podcast.
 - The script must be in JSON format.
 Follow this example structure:
 {example}
@@ -336,7 +165,7 @@ Follow this example structure:
             # Add timeout to the API call
             response = await asyncio.wait_for(
                 client.aio.models.generate_content(
-                    model="gemini-2.0-flash",
+                    model="gemini-2.5-flash",
                     contents=messages,
                     config=types.GenerateContentConfig(
                         temperature=1,
@@ -499,13 +328,13 @@ Follow this example structure:
                 os.remove(output_filename)
             raise Exception(f"Error combining audio files: {str(e)}")
 
-    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None) -> (Dict, str):
+    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None, tone: Optional[str] = None, length: Optional[str] = None) -> (Dict, str):
         try:
             if progress:
                 progress(0.1, "Starting podcast generation...")
 
             # 1. Generate the script
-            podcast_json = await self.generate_script(input_text, language, api_key, file_obj, progress)
+            podcast_json = await self.generate_script(input_text, language, api_key, file_obj, progress, tone, length)
 
             # 2. Generate the audio from the script
             # Set a timeout for the audio generation part
@@ -582,7 +411,9 @@ async def generate_podcast_api(
     speaker1: str = Form(...),
     speaker2: str = Form(...),
     api_key: Optional[str] = Form(None),
-    file: UploadFile = File(None)
+    file: UploadFile = File(None),
+    tone: Optional[str] = Form(None),
+    length: Optional[str] = Form(None)
 ):
     file_obj = None
     temp_file = None
@@ -599,7 +430,7 @@ async def generate_podcast_api(
         # Generate the podcast
         podcast_generator = PodcastGenerator()
         podcast_script, output_file = await podcast_generator.generate_podcast(
-            prompt, language, speaker1, speaker2, api_key, file_obj
+            prompt, language, speaker1, speaker2, api_key, file_obj, None, tone, length
         )
         
         if not os.path.exists(output_file):
