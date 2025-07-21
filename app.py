@@ -552,7 +552,7 @@ def main():
     # Start the FastAPI server in development mode with auto-reload
     uvicorn.run(
         "app:app",
-        host="localhost",
+        host="0.0.0.0",
         port=8000,
         reload=True,  # Enable auto-reload
         reload_dirs=["."],  # Watch current directory for changes
