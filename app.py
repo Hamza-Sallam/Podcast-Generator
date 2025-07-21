@@ -40,14 +40,28 @@ class PodcastGenerator:
     def __init__(self):
         self.voice_mapping = {
             # English (United States)
-            "Male - English (United States)": "en-US-Chirp3-HD-Umbriel",
-            "Female - English (United States)": "en-US-Chirp3-HD-Achernar",
+            "english-male1":   "en-US-Chirp3-HD-Umbriel",  # Old default male
+            "english-male2":   "en-US-Chirp3-HD-Achird",
+            "english-male3":   "en-US-Chirp3-HD-Alnilam",
+            "english-female1": "en-US-Chirp3-HD-Achernar",  # Old default female
+            "english-female2": "en-US-Chirp3-HD-Aoede",
+            "english-female3": "en-US-Chirp3-HD-Autonoe",
+
             # Arabic
-            "Female - Arabic": "ar-XA-Chirp3-HD-Achernar",
-            "Male - Arabic": "ar-XA-Chirp3-HD-Achird",
+            "arabic-male1":    "ar-XA-Chirp3-HD-Achird",  # Old default male
+            "arabic-male2":    "ar-XA-Chirp3-HD-Orus",
+            "arabic-male3":    "ar-XA-Chirp3-HD-Orus",
+            "arabic-female1":  "ar-XA-Chirp3-HD-Achernar",  # Old default female
+            "arabic-female2":  "ar-XA-Chirp3-HD-Erinome",
+            "arabic-female3":  "ar-XA-Chirp3-HD-Vindemiatrix",
+
             # Turkish
-            "Female - Turkish": "tr-TR-Chirp3-HD-Gacrux",
-            "Male - Turkish": "tr-TR-Chirp3-HD-Schedar",
+            "turkish-male1":   "tr-TR-Chirp3-HD-Schedar",  # Old default male
+            "turkish-male2":   "tr-TR-Chirp3-HD-Sadachbia",
+            "turkish-male3":   "tr-TR-Chirp3-HD-Sadaltager",
+            "turkish-female1": "tr-TR-Chirp3-HD-Gacrux",  # Old default female
+            "turkish-female2": "tr-TR-Chirp3-HD-Vindemiatrix",
+            "turkish-female3": "tr-TR-Chirp3-HD-Erinome",
         }
         # Load podcast example from file
         self.example = self._load_example()
@@ -504,7 +518,7 @@ async def download_podcast(filename: str):
 
 @app.get("/")
 async def root():
-    return {"message": "Podcast Generator API is running!"}
+    return {"message": "Podcast Generator API versio 2   is running!"}
 
 def main():
     ngrok_auth_token = os.getenv("NGROK_AUTH_TOKEN")
