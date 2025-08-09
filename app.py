@@ -38,6 +38,11 @@ app.add_middleware(
 
 class PodcastGenerator:
     def __init__(self):
+        # Cache for script generation
+        self.script_cache = {}
+        # Cache for TTS results
+        self.tts_cache = {}
+        
         self.voice_mapping = {
             # English (United States)
             "english-male1":   "en-US-Chirp3-HD-Umbriel",  # Old default male
@@ -96,7 +101,16 @@ class PodcastGenerator:
             language_instruction = f"- The podcast MUST be in {language} language"
 
         tone_instruction = f"- The podcast should have a {tone} tone." if tone else ""
-        length_instruction = f"- The podcast should be {length}." if length else "- The podcast should be long."
+        
+        # Optimize length instruction for faster generation
+        if length and "short" in length.lower():
+            length_instruction = "- Keep the podcast concise with 15-25 dialogue exchanges."
+        elif length and "medium" in length.lower():
+            length_instruction = "- Create a podcast with 30-50 dialogue exchanges."
+        elif length and "long" in length.lower():
+            length_instruction = "- Create a comprehensive podcast with 50-80 dialogue exchanges."
+        else:
+            length_instruction = f"- The podcast should be {length}." if length else "- Create a podcast with 30-50 dialogue exchanges."
 
         system_prompt = f"""
 You are an educational podcast generator designed for schools. Your task is to generate a professional, student-friendly podcast script based on the lesson or topic provided by the user, which may come from textbooks or classroom materials.
@@ -110,6 +124,9 @@ You are an educational podcast generator designed for schools. Your task is to g
 - Use examples, analogies, and questions to make the discussion lively and relatable for a school audience.
 - Avoid unnecessary complexity, but do not oversimplify important ideas.
 - The input text might be disorganized or unformatted, originating from sources like textbooks, PDFs, or class notes. Ignore any formatting inconsistencies or irrelevant details; your task is to distill the essential points, identify key definitions, and highlight intriguing facts that would be suitable for discussion in a school podcast.
+- IMPORTANT: Keep the output as valid JSON.
+- IMPORTANT: In each podcast "line" value (the spoken text), do NOT include symbols such as \" (double quote), ' (single quote), [ or ], curly braces, or \\ (backslash). Use plain words and standard punctuation only (., !, ?).
+- This restriction applies ONLY to the content of each "line"; it does not apply to the JSON syntax itself.
 - The script must be in JSON format.
 Follow this example structure:
 {example}
@@ -182,7 +199,8 @@ Follow this example structure:
                     model="gemini-2.5-flash",
                     contents=messages,
                     config=types.GenerateContentConfig(
-                        temperature=1,
+                        temperature=0.7,
+                        max_output_tokens=4000,
                         response_mime_type="application/json",
                         safety_settings=[
                             types.SafetySetting(
@@ -372,7 +390,7 @@ Follow this example structure:
         total_lines = len(podcast_json['podcast'])
         
         # Define batch size to control concurrency
-        batch_size = 10  # Adjust based on system resources
+        batch_size = 20  # Increased for faster processing
         
         # Process in batches
         for batch_start in range(0, total_lines, batch_size):
