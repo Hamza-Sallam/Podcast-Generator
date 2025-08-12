@@ -124,9 +124,11 @@ You are an educational podcast generator designed for schools. Your task is to g
 - Use examples, analogies, and questions to make the discussion lively and relatable for a school audience.
 - Avoid unnecessary complexity, but do not oversimplify important ideas.
 - The input text might be disorganized or unformatted, originating from sources like textbooks, PDFs, or class notes. Ignore any formatting inconsistencies or irrelevant details; your task is to distill the essential points, identify key definitions, and highlight intriguing facts that would be suitable for discussion in a school podcast.
-- IMPORTANT: Keep the output as valid JSON.
-- IMPORTANT: In each podcast "line" value (the spoken text), do NOT include symbols such as \" (double quote), ' (single quote), [ or ], curly braces, or \\ (backslash). Use plain words and standard punctuation only (., !, ?).
+- CRITICAL: Keep the output as valid JSON.
+- CRITICAL: In each podcast "line" value (the spoken text), do NOT include ANY of these symbols: double quotes, single quotes, backslashes, square brackets, or curly braces. Use only plain words and basic punctuation: periods, commas, exclamation marks, and question marks.
+- CRITICAL: Each "line" must be a simple sentence without embedded quotes or special characters.
 - This restriction applies ONLY to the content of each "line"; it does not apply to the JSON syntax itself.
+- CRITICAL: Ensure all JSON strings are properly terminated with closing quotes.
 - The script must be in JSON format.
 Follow this example structure:
 {example}
@@ -228,7 +230,158 @@ Follow this example structure:
         if progress:
             progress(0.4, "Script generated successfully!")
             
-        return json.loads(response.text)
+        # Try to parse JSON with error handling and cleanup
+        try:
+            parsed_data = json.loads(response.text)
+            
+            # Validate the structure
+            if not self._validate_podcast_json(parsed_data):
+                raise Exception("Generated JSON does not have the expected podcast structure")
+            
+            return parsed_data
+            
+        except json.JSONDecodeError as e:
+            print(f"JSON parsing error: {e}")
+            print(f"Response text: {response.text}")
+            
+            # Attempt to clean and fix common JSON issues
+            cleaned_text = self._clean_json_response(response.text)
+            try:
+                parsed_data = json.loads(cleaned_text)
+                
+                # Validate the cleaned structure
+                if not self._validate_podcast_json(parsed_data):
+                    raise Exception("Cleaned JSON does not have the expected podcast structure")
+                
+                print("Successfully cleaned and parsed malformed JSON response")
+                return parsed_data
+                
+            except json.JSONDecodeError as e2:
+                # If cleaning didn't work, provide a detailed error message
+                error_msg = f"Failed to parse AI response as JSON even after cleaning. "
+                error_msg += f"Original error: {e}. Cleaning error: {e2}. "
+                error_msg += f"Response preview: {response.text[:500]}..."
+                raise Exception(error_msg)
+    
+    def _clean_json_response(self, text: str) -> str:
+        """Clean and fix common JSON formatting issues in AI responses"""
+        import re
+        
+        # Remove any leading/trailing whitespace and non-JSON content
+        text = text.strip()
+        
+        # Find JSON content between first { and last }
+        start_idx = text.find('{')
+        end_idx = text.rfind('}')
+        
+        if start_idx == -1 or end_idx == -1:
+            return text  # Return as-is if no JSON structure found
+            
+        json_text = text[start_idx:end_idx + 1]
+        
+        # More aggressive approach: rebuild the JSON structure
+        try:
+            # Try to extract the basic structure using regex
+            topic_match = re.search(r'"topic":\s*"([^"]*)"', json_text)
+            topic = topic_match.group(1) if topic_match else "Generated Podcast"
+            
+            # Extract all podcast entries more carefully
+            podcast_entries = []
+            
+            # Find all speaker/line pairs with more flexible regex
+            entry_pattern = r'\{\s*"speaker":\s*(\d+)\s*,\s*"line":\s*"([^"]*(?:[^"}]+)?)'
+            matches = re.finditer(entry_pattern, json_text, re.DOTALL)
+            
+            for match in matches:
+                speaker = int(match.group(1))
+                line_content = match.group(2)
+                
+                # Clean the line content
+                line_content = re.sub(r'["\\\[\]{}]', '', line_content)  # Remove problematic chars
+                line_content = re.sub(r'\s+', ' ', line_content)  # Normalize whitespace
+                line_content = line_content.strip()
+                
+                # Ensure we have valid content
+                if line_content and speaker in [1, 2]:
+                    podcast_entries.append({
+                        "speaker": speaker,
+                        "line": line_content
+                    })
+            
+            # If we didn't find any entries with the first pattern, try a more flexible approach
+            if not podcast_entries:
+                # Look for lines that contain speaker and line info in any format
+                lines = json_text.split('\n')
+                current_speaker = None
+                current_line = None
+                
+                for line in lines:
+                    line = line.strip()
+                    
+                    # Look for speaker
+                    speaker_match = re.search(r'"speaker":\s*(\d+)', line)
+                    if speaker_match:
+                        current_speaker = int(speaker_match.group(1))
+                    
+                    # Look for line content
+                    line_match = re.search(r'"line":\s*"([^"]*)', line)
+                    if line_match:
+                        line_content = line_match.group(1)
+                        # Clean the content
+                        line_content = re.sub(r'["\\\[\]{}]', '', line_content)
+                        line_content = re.sub(r'\s+', ' ', line_content)
+                        line_content = line_content.strip()
+                        
+                        if current_speaker and line_content:
+                            podcast_entries.append({
+                                "speaker": current_speaker,
+                                "line": line_content
+                            })
+                            current_speaker = None  # Reset for next entry
+            
+            # Rebuild the JSON structure
+            rebuilt_json = {
+                "topic": topic,
+                "podcast": podcast_entries
+            }
+            
+            return json.dumps(rebuilt_json, indent=2)
+            
+        except Exception as e:
+            print(f"Error in aggressive JSON cleaning: {e}")
+            # Fall back to original text if rebuilding fails
+            return json_text
+    
+    def _validate_podcast_json(self, podcast_data: dict) -> bool:
+        """Validate that the podcast JSON has the expected structure"""
+        try:
+            # Check if it has the required keys
+            if not isinstance(podcast_data, dict):
+                return False
+            
+            if 'podcast' not in podcast_data:
+                return False
+            
+            if not isinstance(podcast_data['podcast'], list):
+                return False
+            
+            # Check each podcast entry
+            for entry in podcast_data['podcast']:
+                if not isinstance(entry, dict):
+                    return False
+                
+                if 'speaker' not in entry or 'line' not in entry:
+                    return False
+                
+                if not isinstance(entry['speaker'], int) or entry['speaker'] not in [1, 2]:
+                    return False
+                
+                if not isinstance(entry['line'], str) or not entry['line'].strip():
+                    return False
+            
+            return True
+        except Exception:
+            return False
     
     async def _read_file_bytes(self, file_obj) -> bytes:
         """Read file bytes from a file object"""
@@ -259,7 +412,7 @@ Follow this example structure:
             mime_type, _ = mimetypes.guess_type(filename)
             return mime_type or "application/octet-stream"
 
-    async def tts_generate(self, text: str, speaker: int, speaker1: str, speaker2: str) -> (str, float):
+    async def tts_generate(self, text: str, speaker: int, speaker1: str, speaker2: str) -> tuple[str, float]:
         temp_filename = f"temp_{uuid.uuid4()}.mp3"
         try:
             # Validate input parameters
@@ -360,7 +513,7 @@ Follow this example structure:
                 os.remove(output_filename)
             raise Exception(f"Error combining audio files: {str(e)}")
 
-    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None, tone: Optional[str] = None, length: Optional[str] = None) -> (Dict, str):
+    async def generate_podcast(self, input_text: str, language: str, speaker1: str, speaker2: str, api_key: Optional[str] = None, file_obj=None, progress=None, tone: Optional[str] = None, length: Optional[str] = None) -> tuple[Dict, str]:
         try:
             if progress:
                 progress(0.1, "Starting podcast generation...")
