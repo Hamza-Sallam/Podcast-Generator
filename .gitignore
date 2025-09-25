@@ -100,3 +100,4 @@ temp_*.mp3
 output_*.mp3
 *.mp3
 storage/
+cloud.json

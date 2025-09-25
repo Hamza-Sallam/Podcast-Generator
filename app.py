@@ -8,6 +8,7 @@ import aiofiles
 import os
 import time
 import mimetypes
+import logging
 from typing import List, Dict, Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import StreamingResponse
@@ -16,6 +17,13 @@ from starlette.middleware.cors import CORSMiddleware
 from pyngrok import ngrok
 from dotenv import load_dotenv
 from mutagen.mp3 import MP3
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 # Load environment variables
 load_dotenv()
@@ -77,7 +85,7 @@ class PodcastGenerator:
             with open(example_path, "r", encoding="utf-8") as f:
                 return f.read()
         except Exception as e:
-            print(f"Warning: Could not load podcast example from {example_path}: {e}")
+            logger.warning(f"Could not load podcast example from {example_path}: {e}")
             return "{}"
 
     def _get_voice_id(self, voice_name: str) -> str:
@@ -113,17 +121,17 @@ class PodcastGenerator:
             length_instruction = f"- The podcast should be {length}." if length else "- Create a podcast with 30-50 dialogue exchanges."
 
         system_prompt = f"""
-You are an educational podcast generator designed for schools. Your task is to generate a professional, student-friendly podcast script based on the lesson or topic provided by the user, which may come from textbooks or classroom materials.
+You are a professional podcast generator. Your task is to generate an engaging podcast script based on the topic or content provided by the user, which may come from various sources like documents, articles, or direct input.
 {language_instruction}
 {length_instruction}
 {tone_instruction}
 - The podcast should have 2 speakers.
 - Do not use names for the speakers.
-- The podcast should be clear, accurate, and engaging for students.
-- Focus on explaining the lesson or topic in a way that helps students understand and retain the key concepts.
-- Use examples, analogies, and questions to make the discussion lively and relatable for a school audience.
-- Avoid unnecessary complexity, but do not oversimplify important ideas.
-- The input text might be disorganized or unformatted, originating from sources like textbooks, PDFs, or class notes. Ignore any formatting inconsistencies or irrelevant details; your task is to distill the essential points, identify key definitions, and highlight intriguing facts that would be suitable for discussion in a school podcast.
+- The podcast should be clear, accurate, and engaging for the target audience.
+- Focus on explaining the topic in a way that helps listeners understand and retain the key concepts.
+- Use examples, analogies, and questions to make the discussion lively and relatable.
+- Adapt the complexity level to the topic and audience - avoid unnecessary complexity, but do not oversimplify important ideas.
+- The input text might be disorganized or unformatted, originating from various sources. Ignore any formatting inconsistencies or irrelevant details; your task is to distill the essential points, identify key concepts, and highlight intriguing facts that would be suitable for podcast discussion.
 - CRITICAL: Keep the output as valid JSON.
 - CRITICAL: In each podcast "line" value (the spoken text), do NOT include ANY of these symbols: double quotes, single quotes, backslashes, square brackets, or curly braces. Use only plain words and basic punctuation: periods, commas, exclamation marks, and question marks.
 - CRITICAL: Each "line" must be a simple sentence without embedded quotes or special characters.
@@ -225,7 +233,7 @@ Follow this example structure:
             else:
                 raise Exception(f"Failed to generate podcast script: {e}")
 
-        print(f"Generated podcast script:\n{response.text}")
+        logger.info(f"Generated podcast script successfully")
         
         if progress:
             progress(0.4, "Script generated successfully!")
@@ -241,8 +249,8 @@ Follow this example structure:
             return parsed_data
             
         except json.JSONDecodeError as e:
-            print(f"JSON parsing error: {e}")
-            print(f"Response text: {response.text}")
+            logger.error(f"JSON parsing error: {e}")
+            logger.debug(f"Response text: {response.text}")
             
             # Attempt to clean and fix common JSON issues
             cleaned_text = self._clean_json_response(response.text)
@@ -253,7 +261,7 @@ Follow this example structure:
                 if not self._validate_podcast_json(parsed_data):
                     raise Exception("Cleaned JSON does not have the expected podcast structure")
                 
-                print("Successfully cleaned and parsed malformed JSON response")
+                logger.info("Successfully cleaned and parsed malformed JSON response")
                 return parsed_data
                 
             except json.JSONDecodeError as e2:
@@ -348,7 +356,7 @@ Follow this example structure:
             return json.dumps(rebuilt_json, indent=2)
             
         except Exception as e:
-            print(f"Error in aggressive JSON cleaning: {e}")
+            logger.error(f"Error in aggressive JSON cleaning: {e}")
             # Fall back to original text if rebuilding fails
             return json_text
     
@@ -638,7 +646,7 @@ async def generate_podcast_api(
         # Log the full error details
         import traceback
         error_details = traceback.format_exc()
-        print(f"Error details: {error_details}")
+        logger.error(f"Error details: {error_details}")
 
         # Clean up any files that were created
         if file_obj:
@@ -674,7 +682,7 @@ async def download_podcast(filename: str):
                 try:
                     os.remove(file_path)
                 except Exception as e:
-                    print(f"Error cleaning up file {file_path}: {e}")
+                    logger.error(f"Error cleaning up file {file_path}: {e}")
     return StreamingResponse(
         file_generator(),
         media_type="audio/mpeg",
@@ -692,6 +700,8 @@ async def root():
     return {"message": "Podcast Generator API versio 2   is running!"}
 
 def main():
+    logger.info("Starting Podcast Generator API...")
+    
     ngrok_auth_token = os.getenv("NGROK_AUTH_TOKEN")
     if ngrok_auth_token:
         try:
@@ -699,35 +709,38 @@ def main():
             http_tunnel = ngrok.connect(8000)
             public_url = http_tunnel.public_url
             
-            print("\n" + "="*80)
-            print("🚀 PODCAST GENERATOR API")
-            print("="*80)
-            print(f"🌐 Public URL: {public_url}")
-            print(f"📝 API Endpoints:")
-            print(f"   • POST {public_url}/generate-podcast")
-            print("="*80)
-            print("💡 To test the API, you can use tools like Postman or curl")
-            print("   Example curl command:")
-            print(f'   curl -X POST {public_url}/generate-podcast \\')
-            print('   -F "prompt=Your podcast topic" \\')
-            print('   -F "language=English" \\')
-            print('   -F "speaker1=Andrew - English (United States)" \\')
-            print('   -F "speaker2=Ava - English (United States)" \\')
-            print('   -F "api_key=your_api_key"')
-            print("="*80 + "\n")
+            logger.info("="*80)
+            logger.info("🚀 PODCAST GENERATOR API")
+            logger.info("="*80)
+            logger.info(f"🌐 Public URL: {public_url}")
+            logger.info(f"📝 API Endpoints:")
+            logger.info(f"   • POST {public_url}/generate-podcast")
+            logger.info("="*80)
+            logger.info("💡 To test the API, you can use tools like Postman or curl")
+            logger.info("   Example curl command:")
+            logger.info(f'   curl -X POST {public_url}/generate-podcast \\')
+            logger.info('   -F "prompt=Your podcast topic" \\')
+            logger.info('   -F "language=English" \\')
+            logger.info('   -F "speaker1=english-male1" \\')
+            logger.info('   -F "speaker2=english-female1" \\')
+            logger.info('   -F "tone=conversational" \\')
+            logger.info('   -F "length=2min" \\')
+            logger.info('   -F "api_key=your_api_key"')
+            logger.info("="*80)
         except Exception as e:
-            print("\n" + "="*80)
-            print("❌ Error starting ngrok:")
-            print(f"Error details: {str(e)}")
+            logger.error("="*80)
+            logger.error("❌ Error starting ngrok:")
+            logger.error(f"Error details: {str(e)}")
     
     # Start the FastAPI server in development mode with auto-reload
+    logger.info("Starting FastAPI server...")
     uvicorn.run(
         "app:app",
         host="0.0.0.0",
         port=8000,
         reload=True,  # Enable auto-reload
         reload_dirs=["."],  # Watch current directory for changes
-        log_level="debug"  # Enable debug logging
+        log_level="info"  # Use info level for cleaner logs
     )
 
 if __name__ == "__main__":

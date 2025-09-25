@@ -1,431 +1,258 @@
-# AI Podcast Generator
+# 🎙️ Podcast Generator
 
-An AI-powered podcast generator that creates engaging podcast scripts and converts them into audio using text-to-speech technology.
+An AI-powered podcast generator that creates engaging podcasts from any topic or uploaded content. Built with FastAPI, Google Gemini AI, and Google Cloud Text-to-Speech.
 
-## Features
+## ✨ Features
 
-- 🤖 AI-powered script generation using Google's Gemini API
-- 🎙️ High-quality text-to-speech using Microsoft Edge TTS
-- 🌐 RESTful API for easy integration
-- 🔄 Support for multiple languages and voices
-- 📝 File upload support for script generation
-- 🎯 Customizable podcast parameters
-- 🔑 Optional API key configuration
+- **AI-Powered Script Generation**: Uses Google Gemini AI to create professional podcast scripts
+- **Multi-Language Support**: Generate podcasts in English, Arabic, Turkish, and more
+- **Multiple Voice Options**: Choose from various male and female voices for each language
+- **File Upload Support**: Upload PDFs, text files, or other documents as source material
+- **Customizable Content**: Control tone, length, and language of generated podcasts
+- **High-Quality Audio**: Uses Google Cloud Text-to-Speech for professional audio output
+- **RESTful API**: Easy-to-use API endpoints for integration
+- **Professional Logging**: Structured logging system for better debugging and monitoring
+- **Clean Dependencies**: Optimized requirements with only necessary libraries
 
-## Prerequisites
+## 🚀 Quick Start
+
+### Prerequisites
 
 - Python 3.8 or higher
-- Google Gemini API key (optional)
-- ngrok (optional, for exposing the API to the internet)
+- Google Gemini API key
+- Google Cloud Text-to-Speech service account
+- (Optional) Ngrok auth token for public tunneling
 
-## Installation
+### Installation
 
-### Local Development (Windows/Mac/Linux)
-
-=======
-# PodcastGen 🎙️
-
-PodcastGen is an AI-powered tool that generates professional-quality podcasts from text input or documents. It uses Google's Gemini AI for script generation and Microsoft's Edge TTS for natural-sounding voice synthesis.
-
-## Features
-
-- Generate engaging podcast scripts from text or document input
-- Support for multiple languages
-- Two-speaker conversation format
-- Multiple voice options for each speaker
-- Support for PDF and TXT file inputs
-- Real-time progress tracking
-- Beautiful and intuitive Gradio interface
-
-## Prerequisites
-
-- Python 3.7 or higher
-- A Gemini API key (optional, but recommended for better performance)
-
-## Installation
-1. Clone the repository:
-```bash
-git clone https://github.com/yourusername/podcast-generator.git
-cd podcast-generator
-```
-
-1. Create and activate a virtual environment:
-```bash
-# Windows
-python -m venv venv
-.\venv\Scripts\activate
-
-# Linux/Mac
-python -m venv venv
-source venv/bin/activate
-```
-
-3. Install the required packages:
-```bash
-pip install -r requirements.txt
-```
-
-4. Configure environment variables (optional):
-   Create a `.env` file in the project root with the following variables:
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/yourusername/podcast-generator.git
+   cd podcast-generator
    ```
-   # Google Gemini API Key (Optional)
-   GEMINI_API_KEY=your_api_key_here
 
-   # ngrok Auth Token (Optional, for exposing API to internet)
+2. **Install dependencies**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. **Set up environment variables**
+   ```bash
+   cp .env.example .env
+   ```
+   
+   Edit `.env` file with your credentials:
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   GOOGLE_APPLICATION_CREDENTIALS=path/to/your/service-account-key.json
    NGROK_AUTH_TOKEN=your_ngrok_auth_token_here
    ```
 
-### Linux Server Deployment
+4. **Run the application**
+   ```bash
+   python app.py
+   ```
 
-1. Connect to your Linux server:
-```bash
-ssh username@your-server-ip
-```
+The API will be available at `http://localhost:8000`
 
-2. Install system dependencies:
-```bash
-# Update package list
-sudo apt update
+## 📚 API Documentation
 
-# Install Python and required system packages
-sudo apt install -y python3 python3-pip python3-venv
+### Generate Podcast
 
-# Install git if not already installed
-sudo apt install -y git
-```
+**Endpoint:** `POST /generate-podcast`
 
-3. Clone and set up the project:
-```bash
-# Clone the repository
-git clone https://github.com/yourusername/podcast-generator.git
-cd podcast-generator
+**Parameters:**
+- `prompt` (optional): Text description of the podcast topic
+- `language` (required): Language for the podcast (e.g., "English", "Arabic", "Turkish", "Auto Detect")
+- `speaker1` (required): Voice for speaker 1 (see available voices below)
+- `speaker2` (required): Voice for speaker 2 (see available voices below)
+- `api_key` (optional): Gemini API key (if not set in environment)
+- `file` (optional): Upload file (PDF, TXT, etc.)
+- `tone` (optional): Podcast tone (e.g., "educational", "conversational", "engaging")
+- `length` (optional): Podcast length ("short", "medium", "long", "2min", etc.)
 
-# Create and activate virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# Install Python dependencies
-pip install -r requirements.txt
-```
-
-4. Create and configure the environment file:
-```bash
-# Create .env file
-nano .env
-
-# Add your environment variables
-GEMINI_API_KEY=your_api_key_here
-NGROK_AUTH_TOKEN=your_ngrok_auth_token_here
-```
-
-5. Set up the application as a systemd service (recommended for production):
-```bash
-# Create a systemd service file
-sudo nano /etc/systemd/system/podcast-generator.service
-```
-
-Add the following content:
-```ini
-[Unit]
-Description=Podcast Generator API
-After=network.target
-
-[Service]
-User=your-username
-WorkingDirectory=/path/to/podcast-generator
-Environment="PATH=/path/to/podcast-generator/venv/bin"
-ExecStart=/path/to/podcast-generator/venv/bin/python app.py
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-6. Start and enable the service:
-```bash
-# Reload systemd
-sudo systemctl daemon-reload
-
-# Start the service
-sudo systemctl start podcast-generator
-
-# Enable the service to start on boot
-sudo systemctl enable podcast-generator
-
-# Check the status
-sudo systemctl status podcast-generator
-```
-
-7. Set up Nginx as a reverse proxy (recommended for production):
-```bash
-# Install Nginx
-sudo apt install -y nginx
-
-# Create Nginx configuration
-sudo nano /etc/nginx/sites-available/podcast-generator
-```
-
-Add the following configuration:
-```nginx
-server {
-    listen 80;
-    server_name your-domain.com;
-
-    location / {
-        proxy_pass http://localhost:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
+**Response:**
+```json
+{
+  "script": {
+    "topic": "Generated Topic",
+    "podcast": [
+      {"speaker": 1, "line": "First speaker's line"},
+      {"speaker": 2, "line": "Second speaker's line"}
+    ]
+  },
+  "audio_url": "/download-podcast/filename.mp3"
 }
 ```
 
-Enable the site and restart Nginx:
+### Download Podcast
+
+**Endpoint:** `GET /download-podcast/{filename}`
+
+Downloads the generated MP3 audio file.
+
+## 🎤 Available Voices
+
+### English (United States)
+- `english-male1`, `english-male2`, `english-male3`
+- `english-female1`, `english-female2`, `english-female3`
+
+### Arabic
+- `arabic-male1`, `arabic-male2`, `arabic-male3`
+- `arabic-female1`, `arabic-female2`, `arabic-female3`
+
+### Turkish
+- `turkish-male1`, `turkish-male2`, `turkish-male3`
+- `turkish-female1`, `turkish-female2`, `turkish-female3`
+
+## 💡 Usage Examples
+
+### Using cURL
+
 ```bash
-sudo ln -s /etc/nginx/sites-available/podcast-generator /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl restart nginx
-```
-
-8. Set up SSL with Let's Encrypt (recommended for production):
-```bash
-# Install Certbot
-sudo apt install -y certbot python3-certbot-nginx
-
-# Obtain SSL certificate
-sudo certbot --nginx -d your-domain.com
-```
-
-## Usage
-
-1. Start the server:
-```bash
-# Development mode
-python app.py
-
-# Production mode (if using systemd)
-sudo systemctl start podcast-generator
-```
-
-2. The API will be available at:
-   - Local: http://localhost:8000
-   - Public (with ngrok): https://xxxx-xx-xx-xxx-xx.ngrok.io
-   - Production (with Nginx): https://your-domain.com
-
-3. API Endpoints:
-   - `GET /`: Check if the API is running
-   - `POST /generate-podcast`: Generate a podcast
-
-4. Example API request using curl:
-```bash
-# With API key in request
 curl -X POST http://localhost:8000/generate-podcast \
--F "prompt=Your podcast topic" \
--F "language=English" \
--F "speaker1=Andrew - English (United States)" \
--F "speaker2=Ava - English (United States)" \
--F "api_key=your_api_key"
-
-# Without API key (if set in environment)
-curl -X POST http://localhost:8000/generate-podcast \
--F "prompt=Your podcast topic" \
--F "language=English" \
--F "speaker1=Andrew - English (United States)" \
--F "speaker2=Ava - English (United States)"
+  -F "prompt=The water cycle and its importance" \
+  -F "language=English" \
+  -F "speaker1=english-male1" \
+  -F "speaker2=english-female1" \
+  -F "tone=conversational" \
+  -F "length=2min"
 ```
 
-## Available Voices
+### Using Python
 
-- Andrew - English (United States)
-- Ava - English (United States)
-- Brian - English (United States)
-- Emma - English (United States)
-- Florian - German (Germany)
-- Seraphina - German (Germany)
-- Remy - French (France)
-- Vivienne - French (France)
+```python
+import requests
 
-## API Parameters
+url = "http://localhost:8000/generate-podcast"
+data = {
+    "prompt": "Photosynthesis in plants",
+    "language": "English",
+    "speaker1": "english-male1",
+    "speaker2": "english-female1",
+    "tone": "conversational",
+    "length": "2min"
+}
 
-- `prompt` (string): The topic or content for the podcast
-- `language` (string): The language for the podcast (e.g., "English", "German", "French")
-- `speaker1` (string): Voice for the first speaker
-- `speaker2` (string): Voice for the second speaker
-- `api_key` (string, optional): Your Google Gemini API key. Can also be set via GEMINI_API_KEY environment variable
-- `file` (file, optional): Upload a file to use as content for the podcast
+response = requests.post(url, data=data)
+result = response.json()
 
-## Response
+print("Script:", result["script"])
+print("Audio URL:", result["audio_url"])
+```
 
-The API returns an MP3 file containing the generated podcast.
+### With File Upload
 
-## Error Handling
+```python
+import requests
 
-The API includes comprehensive error handling for:
-- Invalid parameters
-- File size limits
-- API key validation
-- TTS generation issues
-- Connection problems
+url = "http://localhost:8000/generate-podcast"
+files = {"file": open("lesson_notes.pdf", "rb")}
+data = {
+    "language": "English",
+    "speaker1": "english-male1",
+    "speaker2": "english-female1"
+}
 
-## Contributing
+response = requests.post(url, data=data, files=files)
+```
+
+## 🔧 Configuration
+
+### Environment Variables
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `GEMINI_API_KEY` | Google Gemini API key | Yes |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path to Google Cloud service account JSON | Yes |
+| `NGROK_AUTH_TOKEN` | Ngrok auth token for public tunneling | No |
+| `HOST` | Server host (default: 0.0.0.0) | No |
+| `PORT` | Server port (default: 8000) | No |
+
+### File Size Limits
+
+- Maximum file upload size: 20MB
+- Supported file types: PDF, TXT, and other text-based formats
+
+## 🏗️ Project Structure
+
+```
+podcast-generator/
+├── app.py                 # Main FastAPI application
+├── requirements.txt       # Python dependencies
+├── .env.example          # Environment variables template
+├── .gitignore            # Git ignore rules
+├── podcast_example.json  # Example podcast structure
+├── Dockerfile            # Docker configuration
+└── README.md             # This file
+```
+
+## 🐳 Docker Support
+
+Build and run with Docker:
+
+```bash
+# Build the image
+docker build -t podcast-generator .
+
+# Run the container
+docker run -p 8000:8000 \
+  -e GEMINI_API_KEY=your_key \
+  -e GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json \
+  podcast-generator
+```
+
+## 🔒 Security Notes
+
+- Never commit your `.env` file or `cloud.json` to version control
+- Keep your API keys secure and rotate them regularly
+- The `cloud.json` file contains sensitive credentials and is automatically ignored by git
+
+## 🤝 Contributing
 
 1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add some amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
-## License
+## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## Acknowledgments
+## 🆘 Troubleshooting
 
-- [Google Gemini API](https://ai.google.dev/)
-- [Microsoft Edge TTS](https://github.com/rany2/edge-tts)
-- [FastAPI](https://fastapi.tiangolo.com/)
-- [ngrok](https://ngrok.com/)
+### Common Issues
 
-## API Usage
+1. **"No API key provided" error**
+   - Ensure `GEMINI_API_KEY` is set in your `.env` file
+   - Verify the API key is valid and has proper permissions
 
-### Curl Command Examples
+2. **"Google Cloud authentication failed" error**
+   - Check that `GOOGLE_APPLICATION_CREDENTIALS` points to a valid service account JSON file
+   - Ensure the service account has Text-to-Speech API access
 
-1. Generate podcast from a prompt only:
-```bash
-curl -X POST "http://localhost:8000/generate-podcast" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "Discuss the impact of artificial intelligence on modern healthcare",
-    "language": "en",
-    "voice1": "en-US-GuyNeural",
-    "voice2": "en-US-AriaNeural"
-  }' \
-  --output podcast.mp3
-```
+3. **File upload errors**
+   - Check file size is under 20MB
+   - Verify file format is supported (PDF, TXT, etc.)
 
-2. Generate podcast from a file only:
-```bash
-curl -X POST "http://localhost:8000/generate-podcast" \
-  -F "file=@/path/to/your/script.txt" \
-  -F "language=en" \
-  -F "voice1=en-US-GuyNeural" \
-  -F "voice2=en-US-AriaNeural" \
-  --output podcast.mp3
-```
+4. **Audio generation timeout**
+   - Try with shorter text content
+   - Check your internet connection for API calls
 
-3. Generate podcast from both prompt and file:
-```bash
-curl -X POST "http://localhost:8000/generate-podcast" \
-  -F "file=@/path/to/your/script.txt" \
-  -F "prompt=Additional context for the podcast" \
-  -F "language=en" \
-  -F "voice1=en-US-GuyNeural" \
-  -F "voice2=en-US-AriaNeural" \
-  --output podcast.mp3
-```
+### Getting Help
 
-Note: Replace `localhost:8000` with your actual server address if deployed remotely. 
-=======
+- Check the [Issues](https://github.com/yourusername/podcast-generator/issues) page
+- Review the API documentation at `http://localhost:8000/docs` when running locally
+- Ensure all dependencies are properly installed
 
-For Windows:
-```bash
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-.\venv\Scripts\activate
-```
-
-For Mac/Linux:
-```bash
-# Create virtual environment
-python3 -m venv venv
-
-# Activate virtual environment
-source venv/bin/activate
-```
-
-3. Install the required dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-## Usage
-
-1. Make sure your virtual environment is activated (you should see `(venv)` in your terminal prompt)
-
-2. Run the application:
-```bash
-python app.py
-```
-
-3. Open your web browser and navigate to the URL shown in the terminal (typically http://localhost:7860)
-
-4. In the web interface:
-   - Enter your text in the input box or upload a PDF/TXT file
-   - Select your preferred language
-   - Choose voices for both speakers
-   - (Optional) Enter your Gemini API key if you have one
-   - Click "Generate Podcast"
-
-5. Wait for the generation process to complete and download your podcast
-
-## Voice Options
-
-The application supports the following voices:
-
-### English (United States)
-- Andrew
-- Ava
-- Brian
-- Emma
-
-### German (Germany)
-- Florian
-- Seraphina
-
-### French (France)
-- Remy
-- Vivienne
-
-## Language Support
-
-PodcastGen supports a wide range of languages including:
-- English
-- German
-- French
-- Spanish
-- Chinese (Mandarin and Cantonese)
-- Japanese
-- Korean
-- And many more...
-
-## API Key
-
-While the application can work without an API key, it's recommended to use your own Gemini API key for:
-- Better performance
-- Higher rate limits
-- More reliable service
-
-You can get a Gemini API key from the [Google AI Studio](https://makersuite.google.com/app/apikey).
-
-## Limitations
-
-- Maximum file size: 20MB
-- Processing time may vary depending on input length
-- Some languages may have limited voice options
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
+## 🌟 Acknowledgments
 
 - Google Gemini AI for script generation
-- Microsoft Edge TTS for voice synthesis
-- Gradio for the web interface 
+- Google Cloud Text-to-Speech for audio synthesis
+- FastAPI for the web framework
+- The open-source community for various supporting libraries
+
+---
+
+**Made with ❤️ for content creators and podcast enthusiasts worldwide**
